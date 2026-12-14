@@ -920,13 +920,9 @@
         const fallingBoost = fallProgress < 0.96 ? (1.0 - easeDrop) * 0.44 : 0.0;
         const displayVal = Math.min(1.0, val + fallingBoost * (1.0 - val));
 
-        // Gentle subtle breeze sway on lower hair wisps when settled.
+        // Keep portrait stable while earrings handle swaying motion cleanly.
         let dispX = 0;
         let dispY = 0;
-        if (!isEyeCell && fallProgress > 0.9 && r > 75 && val < 0.36) {
-          const edgeFactor = Math.abs(c - COLS * 0.5) / (COLS * 0.5);
-          dispX += Math.sin(t * 1.9 + r * 0.14 + c * 0.08) * 0.24 * cs * edgeFactor;
-        }
 
         let finalVal = displayVal;
         if (cursorFresh && fallProgress > 0.85) {
@@ -982,6 +978,50 @@
           atlasSlotPx,
           drawX - halfSlot,
           drawY + dispY - halfSlot,
+          atlasSlotCss,
+          atlasSlotCss
+        );
+      }
+    }
+
+    // Render swaying earrings anchored at their earlobe pivots (falling from top in sync with head).
+    for (let eIdx = 0; eIdx < EARRINGS.length; eIdx++) {
+      const er = EARRINGS[eIdx];
+      const baseSway = Math.sin(t * 2.1 + eIdx * 0.55) * 0.14 + Math.sin(t * 3.8 + eIdx) * 0.04;
+      const angle = baseSway + earWind * (eIdx === 0 ? 0.65 : 0.45);
+      const px = ox + er.pivotCol * cs;
+      const py = oy + er.pivotRow * cs;
+
+      for (const cell of er.cells) {
+        const [ec, erow, evalLum] = cell;
+        const eIdxCell = erow * COLS + ec;
+        const fallP = Math.max(0.0, Math.min(1.0, (t - cellDelay[eIdxCell]) / cellDuration[eIdxCell]));
+        if (fallP <= 0.005) continue;
+        const easeDrop = 1.0 - (1.0 - fallP) ** 3;
+        const targetCellY = oy + (erow + 0.5) * cs;
+        const fallOffsetY = (cellStartPx[eIdxCell] - targetCellY) * (1.0 - easeDrop);
+
+        const dx = (ec + 0.5) * cs - er.pivotCol * cs;
+        const dy = (erow + 0.5) * cs - er.pivotRow * cs;
+        const tierFactor = Math.max(0.0, dy / (cs * 13.0));
+        const localAngle = angle * (0.72 + 0.55 * tierFactor) * easeDrop;
+        const cosA = Math.cos(localAngle);
+        const sinA = Math.sin(localAngle);
+        const rx = px + dx * cosA - dy * sinA;
+        const ry = py + dx * sinA + dy * cosA + fallOffsetY;
+
+        const ch = LETTERS[(ec + erow * 2) % LETTERS.length];
+        const charIdx = ATLAS_CHAR_INDEX[ch] || 0;
+        const sparkle = 0.92 + 0.08 * Math.sin(t * 3.8 + ec + erow);
+        ctx.globalAlpha = Math.min(1.0, evalLum * sparkle * Math.min(1.0, fallP * 1.5));
+        ctx.drawImage(
+          atlasCanvas,
+          charIdx * atlasSlotPx,
+          2 * atlasSlotPx,
+          atlasSlotPx,
+          atlasSlotPx,
+          rx - halfSlot,
+          ry - halfSlot,
           atlasSlotCss,
           atlasSlotCss
         );
